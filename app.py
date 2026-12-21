@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 from agent.brain import ask_agent
 
 # Configure the browser tab title and icon
@@ -116,6 +117,47 @@ div[data-testid="stChatInput"] button {
   color: #5BF06C !important;
   background-color: transparent !important;
 }
+
+/* Interactive black-and-green retro emoji character on the right of search bar */
+#crt-emoji-buddy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  background-color: #000000;
+  border: 1px solid #5BF06C;
+  color: #5BF06C;
+  user-select: none;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+#crt-emoji-buddy.is-smile svg {
+  animation: buddy-breathe 2.6s ease-in-out infinite;
+}
+#crt-emoji-buddy.is-thinking {
+  box-shadow: 0 0 8px rgba(91, 240, 108, 0.35);
+}
+#crt-emoji-buddy.is-thinking svg {
+  animation: buddy-think 0.9s ease-in-out infinite;
+}
+@keyframes buddy-breathe {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-1.5px); }
+}
+@keyframes buddy-think {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  25% { transform: translateY(-2px) rotate(-4deg); }
+  75% { transform: translateY(-1px) rotate(4deg); }
+}
+@keyframes dot-blink {
+  0%, 20% { opacity: 0.2; }
+  50% { opacity: 1; }
+  100% { opacity: 0.2; }
+}
+#crt-emoji-buddy .think-dot-1 { animation: dot-blink 1s infinite 0s; }
+#crt-emoji-buddy .think-dot-2 { animation: dot-blink 1s infinite 0.2s; }
+#crt-emoji-buddy .think-dot-3 { animation: dot-blink 1s infinite 0.4s; }
 </style>
 """
 st.markdown(TERMINAL_CSS, unsafe_allow_html=True)
@@ -164,3 +206,111 @@ if user_input := st.chat_input("Ask me anything"):
     st.session_state.messages.append({"role": "user", "content": user_input})
     st.session_state.messages.append({"role": "assistant", "content": reply})
     st.rerun()
+
+# Mount the interactive black-and-green emoji character next to the search bar
+EMOJI_SCRIPT = """
+<script>
+(function () {
+  const doc = window.parent.document;
+
+  const SMILE_SVG = `
+    <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Smiling">
+      <rect x="2" y="2" width="24" height="24" rx="2" stroke="#5BF06C" stroke-width="1.8"/>
+      <circle cx="9.5" cy="11" r="1.7" fill="#5BF06C"/>
+      <circle cx="18.5" cy="11" r="1.7" fill="#5BF06C"/>
+      <path d="M8.5 17C10.2 19.8 17.8 19.8 19.5 17" stroke="#5BF06C" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>`;
+
+  const THINK_SVG = `
+    <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Thinking">
+      <rect x="2" y="2" width="24" height="24" rx="2" stroke="#5BF06C" stroke-width="1.8"/>
+      <path d="M7.5 10.5L11 11.5" stroke="#5BF06C" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="18.5" cy="10.2" r="1.6" fill="#5BF06C"/>
+      <path d="M9.5 18H16.5" stroke="#5BF06C" stroke-width="1.8" stroke-linecap="round"/>
+      <circle class="think-dot-1" cx="19" cy="17.5" r="1" fill="#5BF06C"/>
+      <circle class="think-dot-2" cx="21.5" cy="17.5" r="1" fill="#5BF06C"/>
+      <circle class="think-dot-3" cx="24" cy="17.5" r="1" fill="#5BF06C"/>
+    </svg>`;
+
+  function attachBuddy() {
+    const chatInput = doc.querySelector('div[data-testid="stChatInput"]');
+    if (!chatInput) return false;
+
+    const parent = chatInput.parentElement;
+    if (!parent) return false;
+
+    // Make the search bar row a flex container so the buddy sits cleanly on the right
+    parent.style.display = 'flex';
+    parent.style.alignItems = 'center';
+    parent.style.gap = '10px';
+    chatInput.style.flex = '1';
+
+    let buddy = doc.getElementById('crt-emoji-buddy');
+    if (!buddy) {
+      buddy = doc.createElement('div');
+      buddy.id = 'crt-emoji-buddy';
+      buddy.className = 'is-smile';
+      buddy.title = 'Ready!';
+      buddy.innerHTML = SMILE_SVG;
+      parent.appendChild(buddy);
+    }
+
+    const textarea = chatInput.querySelector('textarea');
+    const sendBtn = chatInput.querySelector('button');
+    if (!textarea || textarea.dataset.emojiBound === '1') return true;
+    textarea.dataset.emojiBound = '1';
+
+    let stopTimer = null;
+
+    function setSmile() {
+      clearTimeout(stopTimer);
+      buddy.classList.remove('is-thinking');
+      buddy.classList.add('is-smile');
+      buddy.title = 'Ready!';
+      buddy.innerHTML = SMILE_SVG;
+    }
+
+    function setThinking() {
+      if (!buddy.classList.contains('is-thinking')) {
+        buddy.classList.remove('is-smile');
+        buddy.classList.add('is-thinking');
+        buddy.title = 'Thinking...';
+        buddy.innerHTML = THINK_SVG;
+      }
+      clearTimeout(stopTimer);
+      // Immediately return to smiling once typing pauses
+      stopTimer = setTimeout(setSmile, 650);
+    }
+
+    textarea.addEventListener('input', function () {
+      if (textarea.value.trim().length > 0) {
+        setThinking();
+      } else {
+        setSmile();
+      }
+    });
+
+    textarea.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        setSmile();
+      }
+    });
+
+    if (sendBtn) {
+      sendBtn.addEventListener('click', setSmile);
+    }
+
+    setSmile();
+    return true;
+  }
+
+  // Retry briefly in case Streamlit is still mounting the chat input
+  if (!attachBuddy()) {
+    const timer = setInterval(function () {
+      if (attachBuddy()) clearInterval(timer);
+    }, 150);
+  }
+})();
+</script>
+"""
+components.html(EMOJI_SCRIPT, height=0)
