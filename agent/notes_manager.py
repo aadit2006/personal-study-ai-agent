@@ -46,3 +46,50 @@ def get_organized_notes() -> dict[str, list[dict]]:
         subject = note.get("subject", "General")
         grouped.setdefault(subject, []).append(note)
     return grouped
+
+
+# Common filler words we ignore when searching notes
+_STOP_WORDS = {
+    "a", "an", "the", "is", "are", "was", "were", "in", "on", "at", "to",
+    "for", "of", "and", "or", "my", "me", "notes", "note", "about", "what",
+    "how", "why", "when", "where", "which", "who", "from", "using", "only",
+    "search", "find", "tell", "say", "does", "do", "can", "you", "explain",
+}
+
+
+def search_notes(query: str, max_results: int = 5) -> list[dict]:
+    """
+    Search saved notes by matching keywords from the user's question.
+    Scores matches in subject/topic higher than matches in content.
+    """
+    notes = load_notes()
+    if not notes:
+        return []
+
+    # Break the query into meaningful lowercase keywords
+    raw_words = [w.strip("?.,!\"'()[]{}:;") for w in query.lower().split()]
+    keywords = [w for w in raw_words if w and w not in _STOP_WORDS]
+    if not keywords:
+        return []
+
+    scored: list[tuple[int, dict]] = []
+    for note in notes:
+        subject_text = note.get("subject", "").lower()
+        topic_text = note.get("topic", "").lower()
+        content_text = note.get("content", "").lower()
+
+        score = 0
+        for kw in keywords:
+            if kw in topic_text:
+                score += 3  # Topic match is strongest
+            if kw in subject_text:
+                score += 2  # Subject match is second strongest
+            if kw in content_text:
+                score += 1  # Content match
+
+        if score > 0:
+            scored.append((score, note))
+
+    # Highest score first
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return [note for _, note in scored[:max_results]]

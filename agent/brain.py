@@ -2,7 +2,7 @@ import os
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
-from agent.notes_manager import save_note, get_organized_notes
+from agent.notes_manager import save_note, get_organized_notes, search_notes
 
 # Load secret variables (like GEMINI_API_KEY) from the .env file
 load_dotenv()
@@ -20,7 +20,16 @@ Your rules:
    a short topic title, and the note content. Then confirm what was saved (Subject, Topic, Date).
 4. When the user asks to view, list, or check their saved notes, call `list_saved_notes`
    and display them neatly organized by Subject, Topic, and Date.
-5. Encourage the student and check if they understood.
+5. RETRIEVAL & STRICT GROUNDING: When the user asks a question about their notes
+   (e.g., "search my notes", "from my notes", "what do my notes say", or any
+   study question), ALWAYS call `search_my_notes` first.
+   - If relevant notes are found, answer using ONLY the information inside those
+     notes and mention which note (#id, Topic, Date) it came from.
+   - If no matching notes are found, or the notes do NOT contain the answer,
+     say clearly: "I couldn't find that in your saved notes." Do NOT make up or
+     pull facts from outside memory unless the user explicitly asks you to
+     explain it using general knowledge.
+6. Encourage the student and check if they understood.
 """
 
 
@@ -54,6 +63,25 @@ def list_saved_notes() -> str:
         for n in notes:
             lines.append(f"- [{n['date']}] {n['topic']} (#{n['id']}): {n['content']}")
     return "\n".join(lines)
+
+
+def search_my_notes(query: str) -> str:
+    """Search the student's saved notes for a topic or question.
+
+    Args:
+        query: Keywords or the student's question to search for in saved notes.
+    """
+    matches = search_notes(query)
+    if not matches:
+        return "No matching notes found."
+
+    lines = []
+    for n in matches:
+        lines.append(
+            f"[Note #{n['id']} | {n['subject']} | {n['topic']} | {n['date']}]\n"
+            f"{n['content']}"
+        )
+    return "\n\n".join(lines)
 
 
 def get_client():
@@ -95,7 +123,7 @@ def ask_agent(user_message: str, chat_history: list[dict]) -> str:
         contents=contents,
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT,
-            tools=[save_study_note, list_saved_notes],
+            tools=[save_study_note, list_saved_notes, search_my_notes],
             temperature=0.7,
         ),
     )
