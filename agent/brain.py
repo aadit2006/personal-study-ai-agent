@@ -194,6 +194,7 @@ def check_weak_topics() -> str:
 
 def get_client():
     """Create and return a Gemini API client if the API key is set."""
+    load_dotenv(override=True)
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key or api_key == "your_api_key_here":
         return None
@@ -226,20 +227,23 @@ def ask_agent(user_message: str, chat_history: list[dict]) -> str:
     )
 
     # Call Gemini with our System Prompt AND our Python tools
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=contents,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            tools=[
-                save_study_note,
-                list_saved_notes,
-                search_my_notes,
-                fetch_study_material,
-                log_quiz_answer,
-                check_weak_topics,
-            ],
-            temperature=0.7,
-        ),
-    )
-    return response.text
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                tools=[
+                    save_study_note,
+                    list_saved_notes,
+                    search_my_notes,
+                    fetch_study_material,
+                    log_quiz_answer,
+                    check_weak_topics,
+                ],
+                temperature=0.7,
+            ),
+        )
+        return response.text
+    except Exception as exc:
+        return f"⚠️ **Error talking to Gemini:** `{exc}`"
