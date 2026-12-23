@@ -2,7 +2,13 @@ import os
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
-from agent.notes_manager import save_note, get_organized_notes, search_notes
+from agent.notes_manager import (
+    save_note,
+    get_organized_notes,
+    search_notes,
+    get_notes_for_study,
+)
+from agent.quiz_manager import record_quiz_result, get_weak_topics
 
 # Load secret variables (like GEMINI_API_KEY) from the .env file
 load_dotenv()
@@ -29,7 +35,32 @@ Your rules:
      say clearly: "I couldn't find that in your saved notes." Do NOT make up or
      pull facts from outside memory unless the user explicitly asks you to
      explain it using general knowledge.
-6. Encourage the student and check if they understood.
+6. STUDY SUPERPOWERS (when asked to summarize, make a revision sheet, flashcards,
+   or practice questions from notes):
+   - First call `fetch_study_material` for the requested topic or subject.
+   - If no notes exist for that topic, tell the student clearly.
+   - Otherwise, format your output cleanly based on what they asked:
+     * Summary: 3-6 crisp bullet points covering key ideas from the notes.
+     * Revision Sheet: structured exam cheat-sheet with headings (Key Concepts,
+       Important Details, Quick Recall) using ONLY their notes.
+     * Flashcards: numbered Q & A pairs (`**Card 1**` -> `Q:` / `A:`).
+     * Practice Questions: 3-5 exam-style questions (mix of short-answer & MCQ)
+       with an Answer Key at the bottom.
+7. SIMPLE EXPLANATIONS: Whenever the student asks to "explain" a difficult concept,
+   break it down in plain beginner-friendly language and include a relatable
+   real-life example/analogy.
+8. INTERACTIVE QUIZ & WEAK-TOPIC TRACKING:
+   - When the student says "Quiz me" (or "Quiz me on <topic>" or "Quiz me on my weak topics"):
+     * If they ask for weak topics, call `check_weak_topics` first to pick their weakest topic.
+     * Call `fetch_study_material` to pull their notes on that topic.
+     * Ask ONE question at a time and wait for their answer (do NOT reveal the answer yet).
+   - When the student answers a quiz question:
+     * Grade their answer kindly and explain why it's right or wrong in simple words.
+     * ALWAYS call `log_quiz_answer(topic, is_correct)` to save their score.
+     * Ask if they want the next question.
+   - When the student asks "What are my weak topics?" or "Show my progress",
+     call `check_weak_topics` and show their accuracy per topic.
+9. Encourage the student and check if they understood.
 """
 
 
@@ -84,6 +115,83 @@ def search_my_notes(query: str) -> str:
     return "\n\n".join(lines)
 
 
+def log_quiz_answer(topic: str, is_correct: bool) -> str:
+    """Save the result of a quiz question so we can track weak topics.
+
+    Args:
+        topic: The topic of the quiz question (e.g., "Activity Lifecycle", "Intents").
+        is_correct: True if the student answered correctly, False otherwise.
+    """
+    stats = record_quiz_result(topic=topic, is_correct=is_correct)
+    total = stats["correct"] + stats["wrong"]
+    acc = round((stats["correct"] / total) * 100) if total else 0
+    return f"Logged '{topic}': {stats['correct']}/{total} correct ({acc}%)."
+
+
+def check_weak_topics() -> str:
+    """Check the student's quiz history to see which topics are weak or strong."""
+    report = get_weak_topics()
+    if not report:
+        return "No quiz history yet. Ask for a quiz first!"
+
+    lines = []
+    for item in report:
+        status = "WEAK" if item["is_weak"] else "OK"
+        lines.append(
+            f"[{status}] {item['topic']}: {item['accuracy']}% "
+            f"({item['correct']} right, {item['wrong']} wrong)"
+        )
+    return "\n".join(lines)
+
+
+def fetch_study_material(topic_or_subject: str = "") -> str:
+    """Fetch saved notes for a topic or subject to generate summaries, revision sheets, flashcards, or practice questions.
+
+    Args:
+        topic_or_subject: The subject or topic name (leave empty for all notes).
+    """
+    notes = get_notes_for_study(topic_or_subject)
+    if not notes:
+        return "No saved notes found for that topic or subject."
+
+    lines = []
+    for n in notes:
+        lines.append(
+            f"[Note #{n['id']} | {n['subject']} | {n['topic']} | {n['date']}]\n"
+            f"{n['content']}"
+        )
+    return "\n\n".join(lines)
+
+
+def log_quiz_answer(topic: str, is_correct: bool) -> str:
+    """Save the result of a quiz question so we can track weak topics.
+
+    Args:
+        topic: The topic of the quiz question (e.g., "Activity Lifecycle", "Intents").
+        is_correct: True if the student answered correctly, False otherwise.
+    """
+    stats = record_quiz_result(topic=topic, is_correct=is_correct)
+    total = stats["correct"] + stats["wrong"]
+    acc = round((stats["correct"] / total) * 100) if total else 0
+    return f"Logged '{topic}': {stats['correct']}/{total} correct ({acc}%)."
+
+
+def check_weak_topics() -> str:
+    """Check the student's quiz history to see which topics are weak or strong."""
+    report = get_weak_topics()
+    if not report:
+        return "No quiz history yet. Ask for a quiz first!"
+
+    lines = []
+    for item in report:
+        status = "WEAK" if item["is_weak"] else "OK"
+        lines.append(
+            f"[{status}] {item['topic']}: {item['accuracy']}% "
+            f"({item['correct']} right, {item['wrong']} wrong)"
+        )
+    return "\n".join(lines)
+
+
 def get_client():
     """Create and return a Gemini API client if the API key is set."""
     api_key = os.getenv("GEMINI_API_KEY")
@@ -123,7 +231,14 @@ def ask_agent(user_message: str, chat_history: list[dict]) -> str:
         contents=contents,
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT,
-            tools=[save_study_note, list_saved_notes, search_my_notes],
+            tools=[
+                save_study_note,
+                list_saved_notes,
+                search_my_notes,
+                fetch_study_material,
+                log_quiz_answer,
+                check_weak_topics,
+            ],
             temperature=0.7,
         ),
     )

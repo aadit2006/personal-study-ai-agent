@@ -93,3 +93,21 @@ def search_notes(query: str, max_results: int = 5) -> list[dict]:
     # Highest score first
     scored.sort(key=lambda item: item[0], reverse=True)
     return [note for _, note in scored[:max_results]]
+
+
+def get_notes_for_study(filter_text: str = "") -> list[dict]:
+    """
+    Return all notes matching a subject or topic name (case-insensitive).
+    If filter_text is empty or 'all', return every saved note.
+    """
+    notes = load_notes()
+    clean = filter_text.strip().lower()
+    if not clean or clean in {"all", "everything"}:
+        return notes
+
+    matched = [
+        n for n in notes
+        if clean in n.get("subject", "").lower() or clean in n.get("topic", "").lower()
+    ]
+    # Fall back to keyword search if exact subject/topic substring didn't match
+    return matched if matched else search_notes(filter_text, max_results=10)
