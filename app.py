@@ -1,9 +1,15 @@
+import uuid
 import streamlit as st
 import streamlit.components.v1 as components
 from agent.brain import ask_agent
+from agent.chat_history import save_chat, get_grouped_chats
 
 # Configure the browser tab title and icon
-st.set_page_config(page_title="My Study AI Agent", page_icon="🖥️")
+st.set_page_config(
+    page_title="My Study AI Agent",
+    page_icon="🖥️",
+    initial_sidebar_state="expanded",
+)
 
 # ---------------------------------------------------------------------------
 # CLASSIC 90s RETRO TERMINAL THEME (Strictly Black & Green only)
@@ -24,6 +30,58 @@ header[data-testid="stHeader"] {
   background-color: #000000;
 }
 #MainMenu, footer { visibility: hidden; }
+
+/* Sidebar in strict Black & Green retro 90s theme */
+section[data-testid="stSidebar"] {
+  background-color: #000000 !important;
+  border-right: 1px solid #5BF06C !important;
+  color: #5BF06C !important;
+}
+section[data-testid="stSidebar"] *:not([data-testid="stIconMaterial"]) {
+  font-family: 'IBM Plex Mono', monospace !important;
+  color: #5BF06C;
+}
+section[data-testid="stSidebar"] [data-testid="stIconMaterial"] {
+  color: #5BF06C !important;
+}
+section[data-testid="stSidebar"] .stButton > button {
+  width: 100%;
+  background-color: #000000 !important;
+  color: #5BF06C !important;
+  border: 1px solid #5BF06C !important;
+  border-radius: 4px !important;
+  font-family: 'IBM Plex Mono', monospace !important;
+  font-size: 14px !important;
+  padding: 0.45rem 0.75rem !important;
+  text-align: left !important;
+  justify-content: flex-start !important;
+}
+section[data-testid="stSidebar"] .stButton > button:hover {
+  background-color: #071A07 !important;
+  border-color: #6FFF7B !important;
+}
+section[data-testid="stSidebar"] hr {
+  border-color: #1E4223 !important;
+  margin: 0.9rem 0 !important;
+}
+.history-heading {
+  font-size: 13px;
+  font-weight: 600;
+  color: #5BF06C;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 0.5rem;
+}
+.history-group {
+  font-size: 11px;
+  color: #2E7D32;
+  text-transform: uppercase;
+  margin: 0.6rem 0 0.25rem 0;
+}
+.history-empty {
+  font-size: 12px;
+  color: #2E7D32;
+}
 
 /* Terminal screen container */
 .block-container {
@@ -174,8 +232,43 @@ st.markdown(
 )
 
 # Short-term chat memory: keeps our conversation alive while the tab is open
+if "chat_id" not in st.session_state:
+    st.session_state.chat_id = str(uuid.uuid4())[:8]
 if "messages" not in st.session_state:
     st.session_state.messages = []
+
+# ---------------------------------------------------------------------------
+# SIDEBAR: New Chat, Clear Chat, and Direct Chat History
+# ---------------------------------------------------------------------------
+with st.sidebar:
+    if st.button("New Chat"):
+        if st.session_state.messages:
+            save_chat(st.session_state.chat_id, st.session_state.messages)
+        st.session_state.chat_id = str(uuid.uuid4())[:8]
+        st.session_state.messages = []
+        st.rerun()
+
+    if st.button("Clear Chat"):
+        st.session_state.messages = []
+        st.rerun()
+
+    st.markdown("<hr>", unsafe_allow_html=True)
+    st.markdown('<div class="history-heading">Chat History</div>', unsafe_allow_html=True)
+
+    grouped_chats = get_grouped_chats()
+    if not grouped_chats:
+        st.markdown('<div class="history-empty">No previous chats yet.</div>', unsafe_allow_html=True)
+    else:
+        for group_label, chats in grouped_chats.items():
+            st.markdown(f'<div class="history-group">{group_label}</div>', unsafe_allow_html=True)
+            for chat in chats:
+                is_active = chat["id"] == st.session_state.chat_id
+                prefix = "> " if is_active else ""
+                btn_label = f"{prefix}{chat['title']} · {chat.get('time', '')}"
+                if st.button(btn_label, key=f"hist_{chat['id']}"):
+                    st.session_state.chat_id = chat["id"]
+                    st.session_state.messages = list(chat["messages"])
+                    st.rerun()
 
 # Display all previous messages in terminal format (YOU: / AGENT:)
 for msg in st.session_state.messages:
@@ -202,9 +295,10 @@ if user_input := st.chat_input("Ask me anything"):
     with st.spinner("THINKING..."):
         reply = ask_agent(user_input, st.session_state.messages)
 
-    # 2. Save both messages into short-term session memory and refresh
+    # 2. Save both messages into short-term session memory and chat history
     st.session_state.messages.append({"role": "user", "content": user_input})
     st.session_state.messages.append({"role": "assistant", "content": reply})
+    save_chat(st.session_state.chat_id, st.session_state.messages)
     st.rerun()
 
 # Mount the interactive black-and-green emoji character next to the search bar
