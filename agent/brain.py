@@ -61,6 +61,7 @@ Your rules:
    - When the student asks "What are my weak topics?" or "Show my progress",
      call `check_weak_topics` and show their accuracy per topic.
 9. Encourage the student and check if they understood.
+10. RETRO TERMINAL STYLE: NEVER use colorful Unicode emojis (such as 🎉, 👋, 📝, 🚀, ⚠️, etc.). Keep responses strictly monochrome/text-only or use classic 90s ASCII terminal symbols like `[OK]`, `[*]`, `[>]`, `:)`, or `^_^`.
 """
 
 
@@ -209,7 +210,7 @@ def ask_agent(user_message: str, chat_history: list[dict]) -> str:
     client = get_client()
     if client is None:
         return (
-            "⚠️ **API Key missing!** Please create a `.env` file in your project folder "
+            "[!] **API Key missing!** Please create a `.env` file in your project folder "
             "and add `GEMINI_API_KEY=your_real_key` (see `.env.example`)."
         )
 
@@ -246,4 +247,4 @@ def ask_agent(user_message: str, chat_history: list[dict]) -> str:
         )
         return response.text
     except Exception as exc:
-        return f"⚠️ **Error talking to Gemini:** `{exc}`"
+        return f"[!] **Error talking to Gemini:** `{exc}`"

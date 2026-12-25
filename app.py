@@ -1,10 +1,11 @@
 import base64
+import html
 import uuid
 from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 from agent.brain import ask_agent
-from agent.chat_history import save_chat, get_grouped_chats
+from agent.chat_history import save_chat, get_grouped_chats, delete_chat
 from agent.auth_pages import render_signin_page, render_signup_page
 
 # Configure the browser tab title and icon
@@ -165,13 +166,35 @@ section[data-testid="stSidebar"] hr {
   font-size: 12px;
   color: #2E7D32;
 }
+/* Compact × delete button aligned next to each Chat History item */
+section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] {
+  align-items: center !important;
+  gap: 0.3rem !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] > div:last-child button {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+  text-align: center !important;
+  justify-content: center !important;
+  font-size: 15px !important;
+  color: #5BF06C !important;
+}
+section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] > div:last-child button:hover {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  color: #6FFF7B !important;
+}
 
 /* Terminal screen container */
 .block-container {
   background-color: #000000;
-  border: 2px solid #5BF06C;
-  padding: 2rem 2rem 5rem 2rem !important;
-  margin-top: 1.5rem;
+  padding: 0.5rem 2rem 5rem 2rem !important;
+  margin-top: 0rem;
   margin-bottom: 1.5rem;
   max-width: 900px;
 }
@@ -179,9 +202,9 @@ section[data-testid="stSidebar"] hr {
 /* Retro terminal title */
 .crt-masthead {
   text-align: center;
-  border-bottom: 1px solid #1E4223;
-  padding-bottom: 1rem;
-  margin-bottom: 1.5rem;
+  margin-top: -0.5rem;
+  padding-bottom: 0.75rem;
+  margin-bottom: 1.25rem;
 }
 .crt-title {
   font-family: 'Silkscreen', sans-serif !important;
@@ -223,6 +246,18 @@ section[data-testid="stSidebar"] hr {
   color: #5BF06C;
   font-size: 15px;
   line-height: 1.6;
+}
+.user-bubble {
+  background-color: #000000;
+  border: 1px solid #5BF06C;
+  border-radius: 4px;
+  padding: 0.65rem 0.9rem;
+  color: #5BF06C;
+  font-size: 15px;
+  line-height: 1.6;
+  width: fit-content;
+  max-width: 100%;
+  white-space: pre-wrap;
 }
 
 /* Ensure markdown text inside AI replies stays green on black */
@@ -389,11 +424,20 @@ with st.sidebar:
                 is_active = chat["id"] == st.session_state.chat_id
                 prefix = "> " if is_active else ""
                 btn_label = f"{prefix}{chat['title']} · {chat.get('time', '')}"
-                if st.button(btn_label, key=f"hist_{chat['id']}"):
-                    st.session_state.chat_id = chat["id"]
-                    st.session_state.messages = list(chat["messages"])
-                    st.session_state.page = "chat"
-                    st.rerun()
+                col_chat, col_del = st.columns([5, 1], gap="small", vertical_alignment="center")
+                with col_chat:
+                    if st.button(btn_label, key=f"hist_{chat['id']}", use_container_width=True):
+                        st.session_state.chat_id = chat["id"]
+                        st.session_state.messages = list(chat["messages"])
+                        st.session_state.page = "chat"
+                        st.rerun()
+                with col_del:
+                    if st.button("×", key=f"del_{chat['id']}", help="Delete chat", use_container_width=True):
+                        delete_chat(chat["id"])
+                        if is_active:
+                            st.session_state.chat_id = str(uuid.uuid4())[:8]
+                            st.session_state.messages = []
+                        st.rerun()
 
 # Route to Sign In / Sign Up pages, or show the main chat console
 if st.session_state.page == "signin":
@@ -404,11 +448,12 @@ else:
     # Display all previous messages in terminal format (YOU: / AGENT:)
     for msg in st.session_state.messages:
         if msg["role"] == "user":
+            safe_text = html.escape(msg["content"])
             st.markdown(
                 f"""
                 <div class="chat-turn">
                   <div class="chat-speaker">YOU:</div>
-                  <div class="chat-body">{msg["content"]}</div>
+                  <div class="user-bubble">{safe_text}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,

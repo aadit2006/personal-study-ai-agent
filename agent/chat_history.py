@@ -78,3 +78,10 @@ def get_grouped_chats() -> dict[str, list[dict]]:
 
     # Return only non-empty groups
     return {label: items for label, items in groups.items() if items}
+
+
+def delete_chat(chat_id: str) -> None:
+    """Remove a specific chat from data/chats.json by its id."""
+    chats = load_chats()
+    remaining = [c for c in chats if c.get("id") != chat_id]
+    CHATS_FILE.write_text(json.dumps(remaining, indent=2, ensure_ascii=False), encoding="utf-8")
