@@ -7,6 +7,7 @@ import streamlit.components.v1 as components
 from agent.brain import ask_agent
 from agent.chat_history import save_chat, get_grouped_chats, delete_chat
 from agent.auth_pages import render_signin_page, render_signup_page
+from agent.auth_manager import complete_google_oauth
 
 # Configure the browser tab title and icon
 st.set_page_config(
@@ -356,6 +357,17 @@ if "chat_id" not in st.session_state:
     st.session_state.chat_id = str(uuid.uuid4())[:8]
 if "messages" not in st.session_state:
     st.session_state.messages = []
+
+# Handle Google OAuth callback (?code=...) if present in URL
+if "code" in st.query_params:
+    oauth_code = st.query_params["code"]
+    ok, msg, email = complete_google_oauth(oauth_code)
+    st.query_params.clear()
+    if ok and email:
+        st.session_state.current_user = email
+    st.session_state.auth_notice = msg
+    st.session_state.page = "chat"
+    st.rerun()
 
 # Top-right Profile dropdown (replaces Deploy in the top navigation bar)
 profile_label = st.session_state.current_user if st.session_state.current_user else "Profile"
