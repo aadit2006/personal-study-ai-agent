@@ -194,7 +194,7 @@ section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] > div:last
 /* Terminal screen container */
 .block-container {
   background-color: #000000;
-  padding: 0.5rem 2rem 5rem 2rem !important;
+  padding: 0rem 2rem 5rem 2rem !important;
   margin-top: 0rem;
   margin-bottom: 1.5rem;
   max-width: 900px;
@@ -203,9 +203,9 @@ section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] > div:last
 /* Retro terminal title */
 .crt-masthead {
   text-align: center;
-  margin-top: -0.5rem;
-  padding-bottom: 0.75rem;
-  margin-bottom: 1.25rem;
+  margin-top: -1.5rem;
+  padding-bottom: 0.5rem;
+  margin-bottom: 1rem;
 }
 .crt-title {
   font-family: 'Silkscreen', sans-serif !important;
@@ -216,9 +216,11 @@ section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] > div:last
   margin: 0;
 }
 .crt-logo {
-  width: 175px;
+  width: 840px;
   max-width: 100%;
-  height: auto;
+  height: 325px;
+  object-fit: cover;
+  object-position: center;
   display: block;
   margin: 0 auto;
 }
